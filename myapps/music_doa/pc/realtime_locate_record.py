@@ -232,7 +232,10 @@ class Recorder:
 # ----------------------------------------------------------------------------
 
 class Display:
-    def __init__(self, n_boards, d, history=200, rec=None, default_sec=60.0):
+    MAX_POINTS = 6000          # 推定結果として表示する点の上限（20 回/秒で 5 分）
+
+    def __init__(self, n_boards, d, history=200, rec=None, default_sec=60.0,
+                 rmax=50.0, source=None):
         import matplotlib.pyplot as plt
         plt.rcParams['font.family'] = ['Meiryo', 'Yu Gothic', 'MS Gothic', 'sans-serif']
         plt.ion()
@@ -240,9 +243,12 @@ class Display:
         self.n = n_boards
         self.history = history
         self.t, self.ang = [], [[] for _ in range(n_boards)]
-        self.px, self.py = [], []
+        self.px, self.py = [], []          # 推定位置（測定開始から全部）
         if n_boards >= 2:
-            self.fig, (self.ax_a, self.ax_p) = plt.subplots(1, 2, figsize=(12, 5))
+            self.fig = plt.figure(figsize=(15, 6))
+            gs = self.fig.add_gridspec(1, 2, width_ratios=[1, 1.9], wspace=0.08)
+            self.ax_a = self.fig.add_subplot(gs[0, 0])
+            self.ax_p = self.fig.add_subplot(gs[0, 1], projection='polar')
         else:
             self.fig, self.ax_a = plt.subplots(figsize=(8, 4))
             self.ax_p = None
@@ -253,20 +259,40 @@ class Display:
         self.ax_a.grid(True)
         self.ax_a.legend(loc='upper right')
         if self.ax_p is not None:
-            self.ax_p.plot([0, 0], [d / 2, -d / 2], 'kx', markersize=10, label='アレイ（上=1, 下=2）')
-            self.trail, = self.ax_p.plot([], [], '.', color='steelblue', alpha=0.4, label='推定位置（履歴）')
-            self.now, = self.ax_p.plot([], [], 'o', color='orangered', markersize=12, label='推定位置（最新）')
-            self.ax_p.set_xlabel('前方 x [m]')
-            self.ax_p.set_ylabel('横 y [m]')
-            self.ax_p.set_xlim(-1, 50)
-            self.ax_p.set_ylim(-25, 25)
-            self.ax_p.set_aspect('equal')
-            self.ax_p.grid(True)
-            self.ax_p.legend(loc='upper right')
+            self._setup_polar(d, rmax, source)
         self.t0 = time.time()
         self.rec = rec
         if rec is not None:
             self._add_controls(default_sec)
+
+    def _setup_polar(self, d, rmax, source):
+        """ゼミ資料 図2.6 と同じ半円の極座標（正面 = 0°、右 = 正、中心 = 2 アレイの中点）"""
+        ax = self.ax_p
+        ax.set_theta_zero_location('N')
+        ax.set_theta_direction(-1)
+        ax.set_thetamin(-90)
+        ax.set_thetamax(90)
+        ax.set_rlim(0, rmax)
+        step = 10 if rmax <= 60 else 20
+        ax.set_rticks(list(range(0, int(rmax) + 1, step)))
+        ax.set_thetagrids(range(-90, 91, 30), [f'{a}°' for a in range(-90, 91, 30)])
+        ax.tick_params(axis='y', labelleft=False, labelright=True)   # 距離の目盛りは右側（0→50）
+        ax.grid(True, color='#bbbbbb', linewidth=1.5, alpha=0.6)
+        self.trail, = ax.plot([], [], '.', color='red', markersize=4, label='推定結果')
+        self.mean, = ax.plot([], [], 'o', color='blue', markersize=12, label='平均値', zorder=5)
+        if source is not None:
+            ax.plot([math.radians(source[1])], [source[0]], 'o', color='lime', markersize=12,
+                    label='音源位置')
+        # アレイ1 は左（y = +d/2）、アレイ2 は右（y = -d/2）
+        ax.plot([-math.pi / 2], [d / 2], 'x', color='black', markersize=10, mew=2,
+                label='マイクロホンアレイ1', clip_on=False)
+        ax.plot([math.pi / 2], [d / 2], 'x', color='cyan', markersize=10, mew=2,
+                label='マイクロホンアレイ2', clip_on=False)
+        ax.legend(loc='upper left', bbox_to_anchor=(0.88, 1.0), fontsize=10,
+                  edgecolor='black', fancybox=False)
+
+    def clear_positions(self):
+        self.px, self.py = [], []
 
     def _add_controls(self, default_sec):
         """測定時間の入力欄とスタート／ストップボタン（--gui）"""
@@ -289,6 +315,7 @@ class Display:
             self.status.set_text('測定時間は数字で入力してください（0 = ストップまで）')
             return
         self.rec.start(sec)
+        self.clear_positions()         # 図は測定ごとに描き直す
 
     def update_status(self):
         if self.rec is None:
@@ -313,16 +340,25 @@ class Display:
     def add_position(self, x, y):
         self.px.append(x)
         self.py.append(y)
-        self.px, self.py = self.px[-self.history:], self.py[-self.history:]
+        if len(self.px) > self.MAX_POINTS:
+            self.px, self.py = self.px[-self.MAX_POINTS:], self.py[-self.MAX_POINTS:]
 
     def refresh(self):
         for i, ln in enumerate(self.lines):
             ln.set_data(self.t[:len(self.ang[i])], self.ang[i])
         if self.t:
             self.ax_a.set_xlim(max(0, self.t[-1] - 10), self.t[-1] + 0.5)
-        if self.ax_p is not None and self.px:
-            self.trail.set_data(self.px, self.py)
-            self.now.set_data([self.px[-1]], [self.py[-1]])
+        if self.ax_p is not None:
+            # (x, y) → 極座標（角度 = -atan2(y, x)、CSV の pos_angle_deg と同じ向き）
+            th = [-math.atan2(y, x) for x, y in zip(self.px, self.py)]
+            r = [math.hypot(x, y) for x, y in zip(self.px, self.py)]
+            self.trail.set_data(th, r)
+            if self.px:
+                mx = sum(self.px) / len(self.px)
+                my = sum(self.py) / len(self.py)
+                self.mean.set_data([-math.atan2(my, mx)], [math.hypot(mx, my)])
+            else:
+                self.mean.set_data([], [])
         self.update_status()
         self.fig.canvas.draw_idle()
         self.plt.pause(0.001)
@@ -355,6 +391,11 @@ def main():
     ap.add_argument('--duration', type=float, default=0.0,
                     help='実行秒数（0 = 窓を閉じるまで）。--gui では測定時間の初期値')
     ap.add_argument('--gui', action='store_true', help='測定時間の入力欄とスタート／ストップボタンを出す')
+    ap.add_argument('--rmax', type=float, default=50.0, help='図の距離の最大値 [m]')
+    ap.add_argument('--src-dist', type=float, default=None,
+                    help='実際の音源の距離 [m]（2 アレイの中点から。指定すると図に緑の点で表示）')
+    ap.add_argument('--src-angle', type=float, default=0.0,
+                    help='実際の音源の方向 [deg]（正面 = 0、右 = 正。--src-dist と一緒に使う）')
     args = ap.parse_args()
 
     if not args.sim and not args.port:
@@ -373,10 +414,12 @@ def main():
         s.start()
 
     rec = Recorder(args.csv)
+    src = (args.src_dist, args.src_angle) if args.src_dist is not None else None
     if args.gui:
-        disp = Display(n, args.array_dist, rec=rec, default_sec=args.duration or 60.0)
+        disp = Display(n, args.array_dist, rec=rec, default_sec=args.duration or 60.0,
+                       rmax=args.rmax, source=src)
     else:
-        disp = None if args.no_plot else Display(n, args.array_dist)
+        disp = None if args.no_plot else Display(n, args.array_dist, rmax=args.rmax, source=src)
 
     latest = [None] * n          # (pc_time, angle)
     t_start = None               # 最初の到来角が届いた時刻（起動にかかる時間は測定時間に含めない）
