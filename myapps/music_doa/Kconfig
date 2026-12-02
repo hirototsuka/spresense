@@ -1,0 +1,24 @@
+
+config MUSIC_DOA
+	tristate "User app : music_doa (real-time MUSIC direction of arrival)"
+	default n
+	depends on AUDIO_LITE
+	---help---
+		Estimate the direction of arrival with the MUSIC method from a
+		uniform linear microphone array and print it on the console.
+
+if MUSIC_DOA
+
+config MUSIC_DOA_PROGNAME
+	string "Program name"
+	default "music_doa"
+
+config MUSIC_DOA_PRIORITY
+	int "music_doa task priority"
+	default 100
+
+config MUSIC_DOA_STACKSIZE
+	int "music_doa stack size"
+	default 8192
+
+endif

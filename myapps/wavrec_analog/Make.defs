@@ -1,0 +1,3 @@
+ifneq ($(CONFIG_WAVREC_ANALOG),)
+CONFIGURED_APPS += wavrec_analog
+endif

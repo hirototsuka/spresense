@@ -2,3 +2,5 @@
 firmware/*/*.spk
 firmware/*/*.espk
 firmware/*/stored_version.json
+myapps/music_doa/pc/*.csv
+myapps/music_doa/pc/__pycache__/

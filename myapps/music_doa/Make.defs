@@ -1,0 +1,3 @@
+ifneq ($(CONFIG_MUSIC_DOA),)
+CONFIGURED_APPS += music_doa
+endif

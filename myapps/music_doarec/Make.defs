@@ -1,0 +1,3 @@
+ifneq ($(CONFIG_MUSIC_DOAREC),)
+CONFIGURED_APPS += music_doarec
+endif

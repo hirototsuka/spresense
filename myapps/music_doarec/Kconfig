@@ -1,0 +1,22 @@
+config MUSIC_DOAREC
+	tristate "User app : music_doarec (real-time MUSIC DOA + WAV recording to SD)"
+	default n
+	depends on AUDIO_LITE
+	---help---
+		music_doa that also records all channels to a WAV file.
+
+if MUSIC_DOAREC
+
+config MUSIC_DOAREC_PROGNAME
+	string "Program name"
+	default "music_doarec"
+
+config MUSIC_DOAREC_PRIORITY
+	int "music_doarec task priority"
+	default 100
+
+config MUSIC_DOAREC_STACKSIZE
+	int "music_doarec stack size"
+	default 8192
+
+endif

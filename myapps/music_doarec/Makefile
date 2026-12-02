@@ -1,0 +1,12 @@
+include $(APPDIR)/Make.defs
+include $(SDKDIR)/Make.defs
+
+PROGNAME = $(CONFIG_MUSIC_DOAREC_PROGNAME)
+PRIORITY = $(CONFIG_MUSIC_DOAREC_PRIORITY)
+STACKSIZE = $(CONFIG_MUSIC_DOAREC_STACKSIZE)
+MODULE = $(CONFIG_MUSIC_DOAREC)
+
+CXXSRCS = music_core.cxx
+MAINSRC = music_doarec_main.cxx
+
+include $(APPDIR)/Application.mk

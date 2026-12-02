@@ -1,0 +1,23 @@
+
+config WAVREC_ANALOG
+	tristate "User app : wavrec_analog (4ch analog mic WAV recorder)"
+	default n
+	depends on AUDIO_LITE
+	---help---
+		Record 4ch WAV files from analog mics A-D (MICID 1-4).
+
+if WAVREC_ANALOG
+
+config WAVREC_ANALOG_PROGNAME
+	string "Program name"
+	default "wavrec_analog"
+
+config WAVREC_ANALOG_PRIORITY
+	int "wavrec_analog task priority"
+	default 100
+
+config WAVREC_ANALOG_STACKSIZE
+	int "wavrec_analog stack size"
+	default 2048
+
+endif
